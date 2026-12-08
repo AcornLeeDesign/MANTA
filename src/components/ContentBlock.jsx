@@ -34,6 +34,9 @@ export function ContentBlock({ content, showBody, showRig, setShowBody, setShowR
         active={activePanel === 'controls'}
         onActivate={() => setActivePanel('controls')}
       >
+        <div className="content-panel-instructions content-panel-writing content">
+          <p>Point or drag to change swimming direction. Tap to spin.</p>
+        </div>
         <div className="content-panel-controls">
           <button
             type="button"
@@ -54,7 +57,6 @@ export function ContentBlock({ content, showBody, showRig, setShowBody, setShowR
             {showRig ? 'no rig' : 'rig'}
           </button>
         </div>
-
       </FloatingPanel>
       <FloatingPanel
         title="TOOLS"
