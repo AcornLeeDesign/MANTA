@@ -7,18 +7,6 @@ export function useTypewriter({
     sentencePause = 800 
 }) {
     const [displayed, setDisplayed] = useState("");
-    const [showCursor, setShowCursor] = useState(true);
-    
-    // Blinking cursor animation
-    useEffect(() => {
-        if (!isActive) return;
-        
-        const cursorInterval = setInterval(() => {
-            setShowCursor(prev => !prev);
-        }, 530); // Blink every 530ms
-        
-        return () => clearInterval(cursorInterval);
-    }, [isActive]);
     
     useEffect(() => {
         if (typeof content !== "string") return;
@@ -68,26 +56,8 @@ export function useTypewriter({
         ));
     }, [displayed]);
     
-    // Render the complete typewriter output with cursor
-    const output = useMemo(() => (
-        <>
-            {renderedText}
-            {isActive && (
-                <span 
-                    className="inline-block w-0.5 h-4 bg-white ml-0.5 align-middle"
-                    style={{ 
-                        opacity: showCursor ? 1 : 0,
-                        transition: 'opacity 0.15s ease-in-out'
-                    }}
-                />
-            )}
-        </>
-    ), [renderedText, isActive, showCursor]);
-    
-    return { 
-        displayed, 
-        showCursor, 
-        output // The complete rendered JSX
+    return {
+        displayed,
+        output: renderedText
     };
 }
-

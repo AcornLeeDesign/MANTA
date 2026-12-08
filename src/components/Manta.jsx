@@ -1,25 +1,43 @@
-import { useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import { useMousePosition } from '../hooks/useMousePosition'
 import { useFlyAnimation } from '../hooks/useFlyAnimation'
 import { useDriftAnimation } from '../hooks/useDriftAnimation'
+import { useBarrelRoll } from '../hooks/useBarrelRoll'
 import * as THREE from 'three'
-import { useBodyGlassMaterial, useEyesMaterial, useMetalMaterial } from '../materials/mantaMaterials'
+import { useEyesMaterial, useMetalMaterial } from '../materials/mantaMaterials'
+import MantaBody from './MantaBody'
+import { trackModelLoad } from '../hooks/useModelLoading'
+import { MANTA_MODEL_URL } from '../utils/model'
 
-function Manta({ showBody = true, showRig = false }) {
-  const manta = useGLTF(`/MANTA_CHEESECAKE.glb`)
+function RigHelper({ scene }) {
+  const helper = useMemo(() => {
+    const rig = new THREE.SkeletonHelper(scene)
+    // This helper shares the model's parent, so inherit the roll only once.
+    rig.matrix = scene.matrix
+    return rig
+  }, [scene])
+
+  useEffect(() => () => helper.dispose(), [helper])
+  return <primitive object={helper} />
+}
+
+function Manta({ showBody = true, showRig = false, rollRequest = 0 }) {
+  const manta = useGLTF(MANTA_MODEL_URL, undefined, undefined, trackModelLoad)
+  const entranceRef = useRef()
   const mantaRef = useRef()
+  const rollRef = useRef()
   const mousePos = useMousePosition()
+  const rollMotion = useBarrelRoll(rollRef, rollRequest)
 
   // FLYYYY
-  useFlyAnimation(manta)
-  useDriftAnimation(manta)
+  useFlyAnimation(manta, rollMotion)
+  useDriftAnimation(entranceRef)
 
   // Material application
-  useBodyGlassMaterial(manta.scene, 'MANTA_BODY', showBody)
   useEyesMaterial(manta.scene, 'EYES', showBody)
-  useMetalMaterial(manta.scene, ['RIBCAGE', 'TAILBONE', 'FISHBONE', 'LIL_WING'])
+  useMetalMaterial(manta.scene)
 
   // useFrame runs on every frame > Update the rotation to follow the mouse
   useFrame(() => {
@@ -40,21 +58,19 @@ function Manta({ showBody = true, showRig = false }) {
     mantaRef.current.rotation.x += (-targetY - mantaRef.current.rotation.x) * 0.05
   })
 
-  if (showRig) {
-    return (
-      <group ref={mantaRef} position={[0, 0, 0]}>
-        <primitive object={manta.scene} rotation={[0, Math.PI, 0]}/>
-        <primitive object={new THREE.SkeletonHelper(manta.scene)} />
+  return (
+    <group ref={entranceRef} position={[0, 0, -20]}>
+      {/* Move the rotation pivot with the manta throughout its entrance. */}
+      <group ref={mantaRef}>
+        <group ref={rollRef}>
+          <primitive object={manta.scene} rotation={[0, Math.PI, 0]}>
+            <MantaBody body={manta.nodes.MANTA_BODY} visible={showBody} />
+          </primitive>
+          {showRig && <RigHelper scene={manta.scene} />}
+        </group>
       </group>
-    )
-  }
-  else {
-    return (
-      <group ref={mantaRef} position={[0, 0, 0]}>
-        <primitive object={manta.scene} rotation={[0, Math.PI, 0]}/>
-      </group>
-    )
-  }
+    </group>
+  )
 }
 
 export default Manta

@@ -1,9 +1,13 @@
-import { useState, useEffect } from 'react'
+import { Suspense, useState, useEffect, useCallback } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 
 import Manta from './components/Manta'
 import ContentBlock from './components/ContentBlock'
+import LoadingScreen from './components/LoadingScreen'
+import ModelReady from './components/ModelReady'
+import { trackModelLoad } from './hooks/useModelLoading'
+import { MANTA_MODEL_URL } from './utils/model'
 import writing from './content/writing.txt?raw'
 import './App.css'
 
@@ -47,12 +51,21 @@ function CameraController({ targetZ }) {
 function App() {
   const [showBody, setShowBody] = useState(true)
   const [showRig, setShowRig] = useState(false)
+  const [rollRequest, setRollRequest] = useState(0)
+  const [sceneReady, setSceneReady] = useState(false)
+  const handleSceneReady = useCallback(() => setSceneReady(true), [])
+
+  const handleRoll = (event) => {
+    if (event.defaultPrevented || event.button !== 0) return
+    if (event.target.closest('button, a, input, select, textarea, [data-no-roll]')) return
+    setRollRequest(request => request + 1)
+  }
   
   // Camera distance based on whether body is shown
   const cameraDist = showBody ? 8 : 4
 
   return (
-    <div className="fixed inset-0 w-screen h-screen overflow-hidden">
+    <div className="fixed inset-0 w-screen h-screen overflow-hidden" onClick={handleRoll}>
       {/* == Canvas == */}
       <div className="fixed inset-0 w-screen h-screen m-0 p-0 z-0">
         <Canvas 
@@ -85,21 +98,19 @@ function App() {
           />
           
           {/* Manta component */}
-          <Manta showBody={showBody} showRig={showRig} />
+          <Suspense fallback={null}>
+            <Manta showBody={showBody} showRig={showRig} rollRequest={rollRequest} />
+            <ModelReady onReady={handleSceneReady} />
+          </Suspense>
         </Canvas>
       </div>
         
       {/* === Hero === */}
-      <main className="relative flex flex-col w-full z-[1] h-screen overflow-hidden touch-none overscroll-none">
-        <section className="w-full flex flex-col grow justify-between">
-          {/* Title stuff */}
-          <div className="flex justify-center p-4">
-            <h5 style={{ color: 'rgba(255, 255, 255, 1)' }}>Manta Ray</h5>
-          </div>
-        </section>
+      <main className="relative flex flex-col w-full z-[1] h-screen overflow-hidden overscroll-none">
+        <div className="grow" />
 
         {/* === Written content === */}
-        <section>
+        <section data-no-roll>
           <ContentBlock 
             content={writing} 
             showBody={showBody}
@@ -109,11 +120,12 @@ function App() {
           />
         </section>
       </main>
+      <LoadingScreen ready={sceneReady} />
     </div>
   )
 }
 
 // Preload model for better performance
-useGLTF.preload(`/MANTA_CHEESECAKE.glb`)
+useGLTF.preload(MANTA_MODEL_URL, undefined, undefined, trackModelLoad)
 
 export default App

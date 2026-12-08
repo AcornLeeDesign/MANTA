@@ -1,77 +1,7 @@
-import { useEffect, useMemo } from 'react'
-import { MeshTransmissionMaterial } from '@react-three/drei'
+import { useEffect } from 'react'
 import * as THREE from 'three'
 
-// Glass Material – re-renders all meshes in a scene with MeshTransmissionMaterial
-export function BodyMeshes({ scene }) {
-  // Extract all meshes from the scene
-  const meshes = useMemo(() => {
-    const meshArray = []
-    if (!scene) return meshArray
-
-    scene.traverse((child) => {
-      if (child.isMesh) {
-        // Update the world matrix to get the correct transformation
-        child.updateMatrixWorld()
-        meshArray.push({
-          geometry: child.geometry,
-          position: child.position.clone(),
-          rotation: child.rotation.clone(),
-          scale: child.scale.clone(),
-          matrix: child.matrix.clone(),
-          name: child.name,
-        })
-      }
-    })
-    return meshArray
-  }, [scene])
-
-  return (
-    <>
-      {meshes.map((mesh, index) => (
-        <mesh
-          key={mesh.name || index}
-          geometry={mesh.geometry}
-          position={mesh.position}
-          rotation={mesh.rotation}
-          scale={mesh.scale}
-        >
-          <MeshTransmissionMaterial
-            transmission={1}
-            thickness={0.3}
-            roughness={0}
-            ior={2}
-            chromaticAberration={0.05}
-            anisotropicBlur={0.5}
-            samples={6}
-          />
-        </mesh>
-      ))}
-    </>
-  )
-}
-
-// Apply Glass material to a mesh by name
-export function useBodyGlassMaterial(scene, meshName = 'MANTA_BODY', visible = true) {
-  useEffect(() => {
-    if (!scene || !meshName) return
-
-    scene.traverse((child) => {
-      if (child.isMesh && child.name === meshName) {
-        child.visible = visible
-        child.material = new THREE.MeshPhysicalMaterial({
-          transmission: 1,
-          thickness: 0.5,
-          roughness: 0,
-          ior: 1.5,
-          metalness: 0,
-          transparent: true,
-          opacity: 1,
-        })
-      }
-    })
-  }, [scene, meshName, visible])
-}
+const METAL_MESH_NAMES = ['RIBCAGE', 'TAILBONE', 'FISHBONE', 'LIL_TAIL', 'Spine_Spike_1.006']
 
 // Apply orange glowing material to eyes
 export function useEyesMaterial(scene, meshName = 'EYES', visible = true) {
@@ -94,20 +24,34 @@ export function useEyesMaterial(scene, meshName = 'EYES', visible = true) {
 }
 
 // Metal Material
-export function useMetalMaterial(scene, meshNames = ['RIBCAGE', 'TAILBONE', 'FISHBONE', 'LIL_WING']) {
-  const targets = Array.isArray(meshNames) ? meshNames : [meshNames]
-
+export function useMetalMaterial(scene, meshNames = METAL_MESH_NAMES) {
   useEffect(() => {
-    if (!scene || !targets.length) return
+    if (!scene) return
+    // GLTFLoader sanitizes names, e.g. Spine_Spike_1.006 becomes Spine_Spike_1006.
+    const targets = new Set(
+      (Array.isArray(meshNames) ? meshNames : [meshNames]).map(THREE.PropertyBinding.sanitizeNodeName),
+    )
+    const meshes = []
 
     scene.traverse((child) => {
-      if (child.isMesh && targets.includes(child.name)) {
-        child.material = new THREE.MeshStandardMaterial({
-          color: 0xefefef,
-          metalness: 1,
-          roughness: 0.2,
-        })
+      if (child.isMesh && targets.has(child.name)) {
+        meshes.push({ mesh: child, original: child.material })
       }
     })
-  }, [scene, targets])
+    if (!meshes.length) return
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xefefef,
+      metalness: 1,
+      roughness: 0.2,
+    })
+    meshes.forEach(({ mesh }) => { mesh.material = material })
+
+    return () => {
+      meshes.forEach(({ mesh, original }) => {
+        if (mesh.material === material) mesh.material = original
+      })
+      material.dispose()
+    }
+  }, [scene, meshNames])
 }

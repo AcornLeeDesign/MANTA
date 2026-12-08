@@ -1,16 +1,16 @@
 import { useFrame } from "@react-three/fiber"
-import { useMemo } from "react"
+import { useMemo, useRef } from "react"
+import { createWingMotion, stepWingMotion } from '../utils/wingMotion'
 
 const BONE_GROUPS = {
-    wingL: ["wing2L", "wing3L", "wing4L", "wing5L", "wing6L", "wing7L", "wing8L"],
-    wingR: ["wing2R", "wing3R", "wing4R", "wing5R", "wing6R", "wing7R", "wing8R"],
-    
     // To avoid the weird deformations, do not use spines 1-4
     spine: ["spine1", "spine2", "spine3", "spine4", "spine5", "spine6", "spine7", "spine8",
             "spine9", "spine10", "spine11", "spine12", "spine13", "spine14", "spine15", "spine16"],
 }
 
-export function useFlyAnimation(manta) {
+export function useFlyAnimation(manta, rollMotion) {
+    const idleTime = useRef(0)
+    const wings = useMemo(() => createWingMotion(manta.nodes), [manta])
     // Store the bones into the object structure above
     const groups = useMemo(() => {
         if (!manta?.nodes) return { wingL: [], wingR: [], spine: []}
@@ -22,7 +22,6 @@ export function useFlyAnimation(manta) {
         )
     }, [manta])
 
-    const maxAngle = 0.3    // max wing rotation angle
     const speed = 2         // flap speed
     const bodyDelay = 0.2   // seconds body lags
 
@@ -34,25 +33,13 @@ export function useFlyAnimation(manta) {
         })
     }, [])
 
-    useFrame((state) => {
-        // this tracks the time so t accounts for both lower to higher frame rates
-        // the more time that passes, the larger the movement
-        const t = state.clock.getElapsedTime()
-        const flap = Math.sin(t * speed) // flap phase for wings
-        const bodyFlap = Math.sin((t - bodyDelay) * speed) // delayed phase for body
-        
-        // Wings flap up and down around their rest pose
-        groups.wingL.forEach((b, i) => {
-            if (!b) return
-            b.rotation.x = -flap * maxAngle
-            if (i >= 3 && i <= 6) b.rotation.y = Math.sin(speed / 1.5 * t) * maxAngle
-        })
-
-        groups.wingR.forEach((b, i) => {
-            if (!b) return
-            b.rotation.x = -flap * maxAngle
-            if (i >= 3 && i <= 6) b.rotation.y = -Math.sin(speed / 1.5 * t) * maxAngle
-        })
+    useFrame((state, delta) => {
+        stepWingMotion(wings, delta, rollMotion.current)
+        rollMotion.current.wingsSettled = wings.settled
+        // Body and tail keep a continuous clock; wing recovery never resets them.
+        idleTime.current += delta
+        const t = idleTime.current
+        const bodyFlap = Math.sin((t - bodyDelay) * speed)
 
         // Bobbing the whole manta via MASTER_CONTROL
         const masterControl = manta?.nodes?.MASTER_CONTROL

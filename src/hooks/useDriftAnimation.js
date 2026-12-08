@@ -1,21 +1,22 @@
 import { useFrame } from "@react-three/fiber"
-import { useEffect, useState } from "react"
+import { useRef } from "react"
 
-export function useDriftAnimation(manta) {
+export function useDriftAnimation(entranceRef) {
+    const animation = useRef(null)
+
     useFrame((state, delta) => {
-        const masterControl = manta?.nodes?.MASTER_CONTROL
-        if (!masterControl) return
+        const entrance = entranceRef.current
+        if (!entrance) return
 
-        if (masterControl.userData.baseZ === undefined) {
-            masterControl.userData.baseZ = masterControl.position.z
-            masterControl.position.z += 20
+        if (!animation.current) {
+            animation.current = { elapsed: 0, startZ: entrance.position.z }
         }
 
-        const moveForward = 5
-        const zLimit = 0
+        const duration = 6
+        animation.current.elapsed = Math.min(duration, animation.current.elapsed + delta)
+        const progress = animation.current.elapsed / duration
 
-        if (masterControl.position.z >= zLimit) {
-            masterControl.position.z -= moveForward * delta
-        }
+        // Cubic ease-out: glide in, then gradually slow to an exact stop at center.
+        entrance.position.z = animation.current.startZ * (1 - progress) ** 3
     })
 }
