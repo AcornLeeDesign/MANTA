@@ -1,14 +1,34 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { motion as Motion, useDragControls, useMotionValue } from 'motion/react'
 import { MinusCircleIcon, PlusCircleIcon } from '@phosphor-icons/react'
 
+const mobileQuery = '(max-width: 700px)'
+const getIsMobile = () => window.matchMedia(mobileQuery).matches
+function subscribeToBreakpoint(onChange) {
+  const query = window.matchMedia(mobileQuery)
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
+function getPanelLimits(panel, boundsElement) {
+  const bounds = boundsElement.getBoundingClientRect()
+  const slot = panel.parentElement.getBoundingClientRect()
+  const left = slot.left + panel.offsetLeft
+  const top = slot.top + panel.offsetTop
+  return {
+    minX: bounds.left - left,
+    maxX: bounds.right - left - panel.offsetWidth,
+    minY: bounds.top - top,
+    maxY: bounds.bottom - top - panel.offsetHeight,
+  }
+}
+
 export default function FloatingPanel({ title, boundsRef, className = '', active, onActivate, children }) {
+  const isMobile = useSyncExternalStore(subscribeToBreakpoint, getIsMobile)
   const panelRef = useRef(null)
   const helpId = useId()
   const contentId = useId()
-  const [minimized, setMinimized] = useState(() =>
-    window.matchMedia('(max-width: 700px)').matches
-  )
+  const [minimized, setMinimized] = useState(getIsMobile)
   const [expandedHeight, setExpandedHeight] = useState(null)
   const dragControls = useDragControls()
   const x = useMotionValue(0)
@@ -17,22 +37,22 @@ export default function FloatingPanel({ title, boundsRef, className = '', active
   // Keep the whole window reachable after a resize or keyboard move.
   const constrainPosition = useCallback(() => {
     if (!boundsRef.current || !panelRef.current) return
-    const bounds = boundsRef.current.getBoundingClientRect()
-    const panel = panelRef.current.getBoundingClientRect()
-    const left = Math.max(bounds.left, Math.min(panel.left, bounds.right - panel.width))
-    const top = Math.max(bounds.top, Math.min(panel.top, bounds.bottom - panel.height))
-    x.set(x.get() + left - panel.left)
-    y.set(y.get() + top - panel.top)
+    const limits = getPanelLimits(panelRef.current, boundsRef.current)
+    x.set(Math.max(limits.minX, Math.min(x.get(), limits.maxX)))
+    y.set(Math.max(limits.minY, Math.min(y.get(), limits.maxY)))
   }, [boundsRef, x, y])
 
   useEffect(() => {
     const observer = new ResizeObserver(constrainPosition)
     observer.observe(boundsRef.current)
     observer.observe(panelRef.current)
+    // A sibling opening can move this panel without changing its own size.
+    for (const slot of boundsRef.current.children) observer.observe(slot)
     return () => observer.disconnect()
   }, [boundsRef, constrainPosition])
 
   const moveWithKeyboard = (event) => {
+    if (isMobile) return
     const step = event.shiftKey ? 40 : 10
     const directions = {
       ArrowLeft: [-step, 0],
@@ -48,27 +68,26 @@ export default function FloatingPanel({ title, boundsRef, className = '', active
     } else if (directions[event.key]) {
       event.preventDefault()
       const [dx, dy] = directions[event.key]
-      // Motion values render on the next frame; clamp against layout dimensions.
-      const bounds = boundsRef.current.getBoundingClientRect()
-      const panel = panelRef.current.getBoundingClientRect()
-      x.set(x.get() + Math.max(bounds.left - panel.left, Math.min(dx, bounds.right - panel.right)))
-      y.set(y.get() + Math.max(bounds.top - panel.top, Math.min(dy, bounds.bottom - panel.bottom)))
+      // Clamp against the layout origin, even before Motion renders the last keypress.
+      const limits = getPanelLimits(panelRef.current, boundsRef.current)
+      x.set(Math.max(limits.minX, Math.min(x.get() + dx, limits.maxX)))
+      y.set(Math.max(limits.minY, Math.min(y.get() + dy, limits.maxY)))
     }
   }
 
   return (
     <div
       className={`content-panel-slot ${className}`}
-      style={{ height: minimized ? expandedHeight : undefined }}
+      style={{ '--panel-slot-height': minimized && expandedHeight ? `${expandedHeight}px` : undefined }}
     >
       <Motion.aside
         ref={panelRef}
         className="content-panel"
         aria-label={title}
-        style={{ x, y, zIndex: active ? 2 : 1 }}
+        style={{ x: isMobile ? 0 : x, y: isMobile ? 0 : y, zIndex: active ? 2 : 1 }}
         onPointerDownCapture={onActivate}
         onFocusCapture={onActivate}
-        drag
+        drag={!isMobile}
         dragControls={dragControls}
         dragListener={false}
         dragConstraints={boundsRef}
@@ -80,10 +99,11 @@ export default function FloatingPanel({ title, boundsRef, className = '', active
           <button
             type="button"
             className="content-panel-handle"
-            onPointerDown={(event) => dragControls.start(event)}
+            onPointerDown={isMobile ? undefined : (event) => dragControls.start(event)}
             onKeyDown={moveWithKeyboard}
-            aria-label={`Move ${title} panel`}
-            aria-describedby={helpId}
+            aria-label={isMobile ? title : `Move ${title} panel`}
+            aria-describedby={isMobile ? undefined : helpId}
+            tabIndex={isMobile ? -1 : 0}
           >
             <span>{title}</span>
           </button>
