@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useCallback } from 'react'
+import { Suspense, useState, useCallback } from 'react'
 import { Canvas, useThree, useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 
@@ -6,35 +6,13 @@ import Manta from './components/Manta'
 import ContentBlock from './components/ContentBlock'
 import LoadingScreen from './components/LoadingScreen'
 import ModelReady from './components/ModelReady'
+import FrameLimiter from './components/FrameLimiter'
+import IdleScreen from './components/IdleScreen'
+import { useSceneIdle } from './hooks/useSceneIdle'
 import { trackModelLoad } from './hooks/useModelLoading'
 import { MANTA_MODEL_URL } from './utils/model'
 import writing from './content/writing.txt?raw'
 import './App.css'
-
-// Drive the render loop at a fixed rate (default 60fps)
-function FrameLimiter({ fps = 60 }) {
-  const invalidate = useThree((state) => state.invalidate)
-
-  useEffect(() => {
-    let raf
-    const frameInterval = 1000 / fps
-    let last = performance.now()
-
-    const loop = (now) => {
-      const delta = now - last
-      if (delta >= frameInterval) {
-        last = now - (delta % frameInterval) // reduce drift over time
-        invalidate()
-      }
-      raf = requestAnimationFrame(loop)
-    }
-
-    raf = requestAnimationFrame(loop)
-    return () => cancelAnimationFrame(raf)
-  }, [fps, invalidate])
-
-  return null
-}
 
 // Component to smoothly animate camera position
 function CameraController({ targetZ }) {
@@ -53,6 +31,7 @@ function App() {
   const [showRig, setShowRig] = useState(false)
   const [rollRequest, setRollRequest] = useState(0)
   const [sceneReady, setSceneReady] = useState(false)
+  const sceneIdle = useSceneIdle(sceneReady)
   const handleSceneReady = useCallback(() => setSceneReady(true), [])
 
   const handleRoll = (event) => {
@@ -65,7 +44,7 @@ function App() {
   const cameraDist = showBody ? 8 : 4
 
   return (
-    <div className="fixed inset-0 w-screen h-screen overflow-hidden" onClick={handleRoll}>
+    <div className="fixed inset-0 w-screen h-screen overflow-hidden" data-scene-idle={sceneIdle} onClick={handleRoll}>
       {/* == Canvas == */}
       <div className="fixed inset-0 w-screen h-screen m-0 p-0 z-0">
         <Canvas 
@@ -73,7 +52,7 @@ function App() {
           camera={{ position: [0, 0, cameraDist], fov: 40, near: 0.1, far: 200 }}
           gl={{ alpha: false }}
         >
-          <FrameLimiter fps={60} />
+          <FrameLimiter fps={60} paused={sceneIdle} />
           {/* Camera controller for smooth transitions */}
           <CameraController targetZ={cameraDist} />
           
@@ -120,6 +99,7 @@ function App() {
           />
         </section>
       </main>
+      <IdleScreen active={sceneIdle} />
       <LoadingScreen ready={sceneReady} />
     </div>
   )
