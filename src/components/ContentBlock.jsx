@@ -56,6 +56,17 @@ export function ContentBlock({ content, showBody, showRig, setShowBody, setShowR
         </div>
 
       </FloatingPanel>
+      <FloatingPanel
+        title="TOOLS"
+        boundsRef={boundsRef}
+        className="content-panel-tools"
+        active={activePanel === 'tools'}
+        onActivate={() => setActivePanel('tools')}
+      >
+        <div className="content-panel-scroll content-panel-writing content" tabIndex={0} aria-label="Tools used">
+          <p>Modeled and rigged in Blender, Animation and materials applied with claude/codex.</p>
+        </div>
+      </FloatingPanel>
     </div>
   )
 }

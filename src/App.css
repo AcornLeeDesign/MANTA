@@ -168,6 +168,18 @@
   width: min(14rem, 100%);
 }
 
+.content-panel-tools {
+  width: min(18rem, 100%);
+}
+
+@media (min-width: 701px) {
+  .content-panel-notes,
+  .content-panel-tools {
+    flex-shrink: 1;
+    min-width: 0;
+  }
+}
+
 .content-panel-scroll {
   min-height: 0;
   overflow-y: auto;
